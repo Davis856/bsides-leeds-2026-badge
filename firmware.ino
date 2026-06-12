@@ -14,7 +14,9 @@ static const uint8_t NUM_LEDS = 18;
 static const uint8_t LEDS_PER_EYE = 9;
 static const uint8_t NUM_TOUCH_BUTTONS = 6;
 
-static const uint32_t WAKE_TIMEOUT_MS = 900000UL;
+static const uint32_t WAKE_TIMEOUT_MS = 9UL * 60UL * 60UL * 1000UL;
+static const uint32_t AMBIENT_MODE_DURATION_MS = 120000UL;
+static const uint32_t HEAVY_BAG_MODE_DURATION_MS = 240000UL;
 static const uint16_t MAX_BUTTON_HOLD_MS = 2000;
 static const uint16_t SHORT_PRESS_THRESHOLD_MS = 200;
 static const uint16_t LONG_PRESS_THRESHOLD_MS = 1200;
@@ -269,18 +271,6 @@ uint16_t measureWakeButtonLowTime(uint16_t maxMs)
   }
 
   return elapsedMs;
-}
-
-uint8_t loopingEyes(uint16_t step, uint8_t red, uint8_t green, uint8_t blue)
-{
-  setAllLeds(COLOR_OFF);
-
-  const uint8_t ledIndex = step % 9;
-  ledStrip.setPixelColor(ledIndex, red, green, blue);
-  ledStrip.setPixelColor(17 - ledIndex, red, green, blue);
-  ledStrip.show();
-
-  return 100;
 }
 
 void setLeftEye(uint8_t red, uint8_t green, uint8_t blue, uint8_t offset = 0)
@@ -1060,206 +1050,165 @@ bool playFindTheSequenceTwoPlayer()
   return leftScore != rightScore;
 }
 
-const uint8_t KNIGHT_RIDER_LEDS[] PROGMEM = {
-  2, 255,
-  1, 3,
-  0, 4,
-  8, 5,
-  6, 7,
-  7, 10,
-  11, 9,
-  12, 17,
-  13, 16,
-  14, 15,
-  15, 255,
+const uint8_t EYE_RING_LEDS[] PROGMEM = {
+  7, 8, 0, 1, 2, 3, 4, 5, 6,
+  10, 9, 17, 16, 15, 14, 13, 12, 11,
 };
 
-uint8_t knightRider(uint16_t step, uint8_t red, uint8_t green, uint8_t blue)
-{
-  uint8_t position = step % 20;
-  if (position > 10) {
-    position = 20 - position;
-  }
-
-  const uint8_t tableIndex = position * 2;
-  const uint8_t firstLed = pgm_read_byte(&KNIGHT_RIDER_LEDS[tableIndex]);
-  const uint8_t secondLed = pgm_read_byte(&KNIGHT_RIDER_LEDS[tableIndex + 1]);
-
-  setAllLeds(COLOR_OFF);
-  ledStrip.setPixelColor(firstLed, red, green, blue);
-
-  if (secondLed != 255) {
-    ledStrip.setPixelColor(secondLed, red, green, blue);
-  }
-
-  ledStrip.show();
-  return 100;
-}
-
-uint8_t policeMode(uint16_t step)
-{
-  uint8_t initial = step % 2;
-  setAllLeds(10,0,0);
-  for (uint8_t i = 0 + initial; i < 18; i = i + 2)
-  {
-    ledStrip.setPixelColor(i, 0,0,255);
-  }
-  ledStrip.show();
-  return 100;
-}
-
-  const uint8_t INFINITI_LEDS[] PROGMEM = {
-   7, 8, 0, 1, 2, 3, 4, 5, 6, 10, 9, 17, 16, 15, 14, 13, 12, 11,
+const uint8_t FIRE_STROKE_LEDS[] PROGMEM = {
+  7, 8, 10, 9, 0, 1, 2, 3, 4, 5, 17, 16, 15, 14, 13, 12, 11, 6,
 };
 
-uint8_t devsecopsMode(uint16_t step)
+uint8_t triangleWave(uint16_t step, uint16_t halfCycleSteps, uint8_t peak)
 {
-  uint8_t r = 0;
-  uint8_t g = 0;
-  uint8_t b = 0;
+  uint16_t phase = step % (halfCycleSteps * 2);
 
- step = step % 90;
-  
-  if (step < 18)
-  {
-    r = 30; 
+  if (phase > halfCycleSteps) {
+    phase = (halfCycleSteps * 2) - phase;
   }
-  else if (step < 36)
-  {
-    g = 8;
+
+  return (uint8_t)((phase * (uint16_t)peak) / halfCycleSteps);
+}
+
+void setRingLedPair(uint8_t ringIndex, uint8_t red, uint8_t green, uint8_t blue)
+{
+  ledStrip.setPixelColor(pgm_read_byte(&EYE_RING_LEDS[ringIndex]), red, green, blue);
+  ledStrip.setPixelColor(pgm_read_byte(&EYE_RING_LEDS[ringIndex + LEDS_PER_EYE]), red, green, blue);
+}
+
+uint8_t katanaStrike(uint16_t step)
+{
+  step = step % 138;
+
+  if (step < 90) {
+    setAllLeds(4 + (step / 4), 0, 0, true);
+    return 100;
   }
-  else if (step < 54)
-  {
-    r = 20;
-  g = 8;
+
+  if (step < 108) {
+    const uint8_t blade = step - 90;
+
+    setAllLeds(24, 0, 0);
+
+    if (blade > 0) {
+      ledStrip.setPixelColor(blade - 1, 30, 30, 26);
+    }
+
+    ledStrip.setPixelColor(blade, 110, 110, 95);
+
+    if (blade < 17) {
+      ledStrip.setPixelColor(blade + 1, 35, 35, 30);
+    }
+
+    ledStrip.show();
+    return 25;
   }
-  else if (step < 72)
-  {
-    r = 6;
-    b = 30;
+
+  setAllLeds(((138 - step) * 24) / 30, 0, 0, true);
+  return 120;
+}
+
+uint8_t dualIdentity(uint16_t step)
+{
+  const uint8_t croco = 8 + triangleWave(step, 100, 20);
+  const uint8_t beat = step % 24;
+  uint8_t luna = 2;
+
+  if (beat < 2) {
+    luna = 70;
+  } else if (beat == 3 || beat == 4) {
+    luna = 0;
+  } else if (beat >= 5 && beat < 7) {
+    luna = 55;
+  } else if (beat == 10 || beat == 16) {
+    luna = 14;
   }
-    else if (step < 90)
-  {
-    g = 5;
-    b = 30;
-  }
-  uint8_t pos = step % 18;
-  ledStrip.setPixelColor(pgm_read_byte(&INFINITI_LEDS[pos]), r,g,b);
+
+  setLeftEye(croco, croco / 3, 0);
+  setRightEye(luna, luna, luna);
   ledStrip.show();
   return 50;
 }
 
-uint8_t nuclearMode(uint16_t step, uint8_t spacing, uint8_t r, uint8_t g, uint8_t b, uint8_t r2, uint8_t g2, uint8_t b2, uint8_t ret )
+uint8_t ficusGinseng(uint16_t step)
 {
-  uint8_t initial = step % 3;
-  setAllLeds(r,g,b);
-  for (uint8_t i = 0 + initial; i < 18; i = i + spacing)
-  {
-    ledStrip.setPixelColor(i, r2, g2, b2);
+  const uint8_t canopy = triangleWave(step, 600, 24);
+  setAllLeds(2 + (canopy / 8), 1 + canopy, canopy / 8, true);
+  return 100;
+}
+
+uint8_t ctiRadarSweep(uint16_t step)
+{
+  const uint8_t pos = step % LEDS_PER_EYE;
+  const uint8_t trail = (pos + LEDS_PER_EYE - 1) % LEDS_PER_EYE;
+
+  setAllLeds(0, 2, 0);
+  setRingLedPair(trail, 0, 10, 0);
+  setRingLedPair(pos, 0, 35, 0);
+
+  if ((nextRandomByte() & 0x3F) == 0) {
+    const uint8_t ping = randomLedIndex() + ((nextRandomByte() & 1) ? LEDS_PER_EYE : 0);
+    ledStrip.setPixelColor(pgm_read_byte(&EYE_RING_LEDS[ping]), 60, 0, 0);
   }
+
   ledStrip.show();
-  return ret;
+  return 80;
 }
 
-const uint8_t SPIN_LEDS_LEFT[] PROGMEM = {
-    7, 8, 0, 1, 2, 3, 4, 5, 6, 
-};
-
-const uint8_t SPIN_LEDS_RIGHT[] PROGMEM = {
-  10, 9, 17, 16, 15, 14, 13, 12, 11,
-};
-
-uint8_t spinMode(uint16_t step, uint8_t r, uint8_t g, uint8_t b, uint8_t r2, uint8_t g2, uint8_t b2, uint8_t ret, uint8_t offset = 0 )
-{
-  step = step % 9;
-  setAllLeds(0,0,0);
-  for (uint8_t i = 0; i < 7; i++ )
-  {
-    ledStrip.setPixelColor(pgm_read_byte(&SPIN_LEDS_LEFT[(step + i) % 9]), r * i,g * i,b * i);
-    ledStrip.setPixelColor(pgm_read_byte(&SPIN_LEDS_RIGHT[(step + i + offset) % 9]), r2 * i,g2 * i,b2 * i);
-  }
-  ledStrip.show();
-  return ret;
-}
-
-uint8_t breath(uint16_t step, uint8_t r, uint8_t g, uint8_t b )
-{
-  step = step % 60;
-  if (step > 30)
-  {
-    step = 60 - step;
-  }
-  setAllLeds(r * step, g * step, b * step, true);
-  if (step == 0 )
-  {
-    return 200;
-  }
-  return 30;
-}
-
-uint8_t timer(uint16_t step)
+uint8_t heavyBagInterval(uint16_t step)
 {
   const uint8_t frameMs = 100;
+  const uint16_t workSteps = 1700;
+  const uint16_t clapperSteps = 100;
+  const uint16_t restSteps = 600;
 
-  uint16_t multiplier = 63; // tweak for timing accuracy
+  step = step % (workSteps + clapperSteps + restSteps);
 
-  const uint8_t eyeLedCount = 9;
-  const uint8_t totalMinutes = 9;
+  if (step < workSteps) {
+    setAllLeds(25, 0, 0, true);
+    return frameMs;
+  }
 
-  const uint16_t preFlashSteps = 3000 / frameMs;      // 3 seconds
-  const uint16_t halfSecondSteps = 500 / frameMs;     // 0.5 seconds
-  const uint16_t minuteSteps = multiplier * eyeLedCount;
-  const uint16_t timerSteps = minuteSteps * totalMinutes;
-  const uint16_t finishedSteps = 5000 / frameMs;      // 5 seconds
+  if (step < workSteps + clapperSteps) {
+    setAllLeds((step & 1) ? 80 : 0, (step & 1) ? 80 : 0, (step & 1) ? 80 : 0, true);
+    return frameMs;
+  }
 
-  const uint16_t totalSteps = preFlashSteps + timerSteps + finishedSteps;
-  step = step % totalSteps;
+  setAllLeds(0, 0, 4 + triangleWave(step, 60, 18), true);
+  return frameMs;
+}
 
-  // Clear both eyes.
+uint8_t n5StrokeOrder(uint16_t step)
+{
+  const uint8_t drawSteps = 18;
+  const uint8_t holdSteps = 20;
+  const uint8_t fadeSteps = 12;
+  const uint8_t totalSteps = drawSteps + holdSteps + fadeSteps;
+  const uint8_t phase = step % totalSteps;
+  uint8_t litLeds = drawSteps;
+  uint8_t level = 30;
+
+  if (phase < drawSteps) {
+    litLeds = phase + 1;
+  } else if (phase >= drawSteps + holdSteps) {
+    level = ((totalSteps - phase) * 30) / fadeSteps;
+  }
+
   setAllLeds(0, 0, 0);
 
-  // First 3 seconds: flash on/off every half second.
-  if (step < preFlashSteps) {
-    const bool flashOn = ((step / halfSecondSteps) % 2) == 0;
-
-    if (flashOn) {
-      setAllLeds(10, 0, 0);
-    }
-
-    ledStrip.show();
-    return frameMs;
+  for (uint8_t ledIndex = 0; ledIndex < litLeds; ++ledIndex) {
+    ledStrip.setPixelColor(pgm_read_byte(&FIRE_STROKE_LEDS[ledIndex]), level, level / 4, 0);
   }
 
-  step -= preFlashSteps;
+  ledStrip.show();
+  return phase < drawSteps ? 120 : 100;
+}
 
-  // Timer phase.
-  if (step < timerSteps) {
-    const uint8_t completedMinutes = step / minuteSteps;
-    const uint16_t currentMinuteStep = step % minuteSteps;
-
-    uint8_t rightEyeLedsLit = (currentMinuteStep / multiplier) + 1;
-
-    if (rightEyeLedsLit > eyeLedCount) {
-      rightEyeLedsLit = eyeLedCount;
-    }
-
-    // Left eye: one light per completed minute.
-    for (uint8_t ledIndex = 0; ledIndex < completedMinutes; ++ledIndex) {
-      ledStrip.setPixelColor(ledIndex, 10, 0, 0);
-    }
-
-    // Right eye: progress through the current minute.
-    for (uint8_t ledIndex = 0; ledIndex < rightEyeLedsLit; ++ledIndex) {
-      setRightEyeLed(ledIndex, 10, 0, 0);
-    }
-
-    ledStrip.show();
-    return frameMs;
-  }
-
-  // Finished phase: both eyes green for 5 seconds.
-  setAllLeds(0, 30, 0, true);
-  return frameMs;
+uint8_t discDrivePulse(uint16_t step)
+{
+  const uint8_t glow = triangleWave(step, 80, 16);
+  setAllLeds(0, 1 + (glow / 2), 2 + glow, true);
+  return 50;
 }
 
 
@@ -1267,31 +1216,19 @@ int runAnimationMode(uint8_t mode, uint16_t step)
 {
   switch (mode) {
     case 0:
-      return knightRider(step, 0, 10, 0);
+      return katanaStrike(step);
     case 1:
-      return breath(step, 1, 0 , 0);
+      return dualIdentity(step);
     case 2:
-      return loopingEyes(step, 0, 0, 10);
+      return ficusGinseng(step);
     case 3:
-      return knightRider(step, 10, 0, 0);
+      return ctiRadarSweep(step);
     case 4:
-      return loopingEyes(step, 10, 0, 0);
+      return heavyBagInterval(step);
     case 5:
-      if ((state & B00000111) != 0) { return 0; };
-      return devsecopsMode(step);
+      return n5StrokeOrder(step);
     case 6:
-      if ((state & B00000010) != 0) { return 0; };
-      return nuclearMode(step, 3, 0, 0, 0, 10, 20, 0, 150 );
-    case 7:
-      if ((state & B00000100) != 0) { return 0; };
-      return nuclearMode(4, 3, 12, 20, 255, 0, 2, 0, 250 ); // york rose
-    case 8:
-      if ((state & B00000001) != 0) { return 0; };
-      return policeMode(step);
-    case 9:
-      return spinMode(step, 1, 0, 3, 0,0,3,75);
-    case 10:
-      return timer(step);
+      return discDrivePulse(step);
     default:
       return -1;
   }
@@ -1373,23 +1310,30 @@ void loop()
   enableRtcPtc();
 
   uint16_t animationStep = 0;
-  uint8_t animationMode = 5;
+  uint8_t animationMode = 0;
   uint32_t totalIntervalMs = 0;
+  uint32_t modeIntervalMs = 0;
 
   while (true) {
     int intervalMs = runAnimationMode(animationMode, animationStep);
 
     if (intervalMs == 0) {
       animationMode++;
+      animationStep = 0;
+      modeIntervalMs = 0;
+      continue;
     }
 
     if (intervalMs < 0) {
       animationMode = 0;
+      animationStep = 0;
+      modeIntervalMs = 0;
       continue;
     }
 
     ++animationStep;
     totalIntervalMs += intervalMs;
+    modeIntervalMs += intervalMs;
 
     while (intervalMs > 0) {
       showTouchedPads();
@@ -1399,10 +1343,20 @@ void loop()
       const uint16_t buttonLowTime = measureWakeButtonLowTime(MAX_BUTTON_HOLD_MS);
       if (buttonLowTime > SHORT_PRESS_THRESHOLD_MS) {
         handleWakeButtonPress(buttonLowTime, animationMode, animationStep, totalIntervalMs);
+        modeIntervalMs = 0;
       }
       else if (buttonLowTime > 0) {
         animationStep = 0;
+        modeIntervalMs = 0;
       }
+    }
+
+    const uint32_t modeDurationMs = animationMode == 4 ? HEAVY_BAG_MODE_DURATION_MS : AMBIENT_MODE_DURATION_MS;
+
+    if (modeIntervalMs >= modeDurationMs) {
+      ++animationMode;
+      animationStep = 0;
+      modeIntervalMs = 0;
     }
 
     if (totalIntervalMs > WAKE_TIMEOUT_MS) {
